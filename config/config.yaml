@@ -19,16 +19,16 @@ subinfo_fields:
       - Female
 
 subinfo_mapping:
-  subject_id: Subject ID (3 digits)
-  subname: Name
-  age: Age
-  gender: Gender
-  Male: Male
-  Female: Female
-  Participant Information: Participant Information
-  registration_failed: Registration failed
-  registration_successful: Registration successful
-  invalid_input: "{field} is invalid"
+  subject_id: 被试编号（3位）
+  subname: 姓名
+  age: 年龄
+  gender: 性别
+  Male: 男
+  Female: 女
+  Participant Information: 被试信息
+  registration_failed: 注册失败
+  registration_successful: 注册成功
+  invalid_input: "{field} 输入无效"
 
 window:
   size: [1280, 720]
@@ -41,7 +41,7 @@ window:
   monitor_distance_cm: 60
 
 task:
-  task_name: passive_lottery_preview
+  task_name: passive_lottery
   save_path: ./outputs/human
   total_blocks: 3
   total_trials: 72
@@ -54,7 +54,7 @@ task:
   delta: 1
   language: Chinese
   voice_name: zh-CN-YunyangNeural
-  voice_enabled: true
+  voice_enabled: false
   input_mode: keyboard
   hide_cursor: true
   force_quit_enabled: true
@@ -78,7 +78,7 @@ stimuli:
   instruction_text:
     type: text
     text: |
-      被动彩票任务
+      被动抽奖任务
 
       你将观看不同类型的彩票结果。
       每轮无需按键，保持注视并观察结果即可。
@@ -93,7 +93,7 @@ stimuli:
     type: text
     text: |
       本轮：{condition_label}
-      请注视中央并等待开始
+      请注视中央并等待开奖
     color: white
     height: 36
     wrapWidth: 980
@@ -102,9 +102,9 @@ stimuli:
   lottery_offer:
     type: text
     text: |
-      彩票规则
-      {prob_a}% 概率：{outcome_a} 分
-      {rest_prob}% 概率：{outcome_b} 分
+      抽奖规则
+      {prob_a}% 概率：{outcome_a:+d} 分
+      {rest_prob}% 概率：{outcome_b:+d} 分
     color: white
     height: 34
     wrapWidth: 980
@@ -113,7 +113,7 @@ stimuli:
   outcome_win:
     type: text
     text: |
-      本轮结果：{outcome_value} 分
+      本轮结果：+{outcome_value} 分
       当前累计：{total_score} 分
     color: green
     height: 40
@@ -123,7 +123,7 @@ stimuli:
   outcome_neutral:
     type: text
     text: |
-      本轮结果：{outcome_value} 分
+      本轮结果：{outcome_value:+d} 分
       当前累计：{total_score} 分
     color: white
     height: 40
@@ -144,11 +144,11 @@ stimuli:
     type: text
     text: |
       第 {block_num}/{total_blocks} 区块结束
-      本区块中奖率：{win_rate}
-      本区块得分：{block_score}
+      本区块中奖率：{win_rate:.1%}
+      本区块得分：{block_score:+d}
       当前累计得分：{total_score}
 
-      按空格键继续
+      按空格键继续。
     color: white
     height: 28
     wrapWidth: 980
@@ -158,9 +158,10 @@ stimuli:
     type: text
     text: |
       任务结束
+
       最终得分：{total_score}
 
-      按空格键退出
+      按空格键退出。
     color: white
     height: 30
     wrapWidth: 980

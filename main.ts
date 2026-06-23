@@ -153,7 +153,7 @@ export async function run(root: HTMLElement): Promise<void> {
                   block_num: blockIndex + 1,
                   total_blocks: settings.total_blocks,
                   win_rate: summary.win_rate,
-                  block_score: summary.block_score_signed,
+                  block_score: summary.block_score,
                   total_score: summary.total_score
                 });
               }

@@ -8,10 +8,6 @@ import {
 
 import { parse_passive_lottery_condition, type ScoreTracker } from "./utils";
 
-function signedValue(value: number): string {
-  return value >= 0 ? `+${value}` : String(value);
-}
-
 export function run_trial(
   trial: TrialBuilder,
   condition: string,
@@ -25,6 +21,11 @@ export function run_trial(
 ): TrialBuilder {
   const { settings, stimBank, scoreTracker, block_id, block_idx } = context;
   const parsed = parse_passive_lottery_condition(condition);
+  const triggerMap = (settings.triggers ?? {}) as Record<string, unknown>;
+  const trigger = (name: string): number | null => {
+    const value = triggerMap[name];
+    return value == null ? null : Number(value);
+  };
 
   const conditionCueDuration = Number(settings.condition_cue_duration ?? 0.6);
   const preLotteryFixationDuration = Number(settings.pre_lottery_fixation_duration ?? 1.2);
@@ -53,7 +54,9 @@ export function run_trial(
     },
     stim_id: "condition_cue"
   });
-  conditionCue.show({ duration: conditionCueDuration }).to_dict();
+  conditionCue
+    .show({ duration: conditionCueDuration, onset_trigger: trigger(`${parsed.condition}_condition_cue_onset`) })
+    .to_dict();
 
   const preLotteryFixation = trial.unit("pre_lottery_fixation").addStim(stimBank.get("fixation"));
   set_trial_context(preLotteryFixation, {
@@ -70,14 +73,19 @@ export function run_trial(
     },
     stim_id: "fixation"
   });
-  preLotteryFixation.show({ duration: preLotteryFixationDuration }).to_dict();
+  preLotteryFixation
+    .show({
+      duration: preLotteryFixationDuration,
+      onset_trigger: trigger(`${parsed.condition}_pre_lottery_fixation_onset`)
+    })
+    .to_dict();
 
   const lotteryReveal = trial.unit("lottery_reveal").addStim(
     stimBank.get_and_format("lottery_offer", {
       prob_a: Math.round(parsed.prob_a * 100),
       rest_prob: Math.round((1 - parsed.prob_a) * 100),
-      outcome_a: signedValue(parsed.outcome_a),
-      outcome_b: signedValue(parsed.outcome_b)
+      outcome_a: parsed.outcome_a,
+      outcome_b: parsed.outcome_b
     })
   );
   set_trial_context(lotteryReveal, {
@@ -97,11 +105,13 @@ export function run_trial(
     },
     stim_id: "lottery_offer"
   });
-  lotteryReveal.show({ duration: lotteryRevealDuration }).to_dict();
+  lotteryReveal
+    .show({ duration: lotteryRevealDuration, onset_trigger: trigger(`${parsed.condition}_lottery_reveal_onset`) })
+    .to_dict();
 
   const outcomeFeedback = trial.unit("outcome_feedback").addStim(
     stimBank.get_and_format(`outcome_${parsed.outcome_kind}`, {
-      outcome_value: signedValue(parsed.outcome_value),
+      outcome_value: parsed.outcome_value,
       total_score: scoreTracker.current() + parsed.outcome_value
     })
   );
@@ -117,12 +127,16 @@ export function run_trial(
       condition: parsed.condition,
       outcome_value: parsed.outcome_value,
       outcome_kind: parsed.outcome_kind,
+      total_score: scoreTracker.current() + parsed.outcome_value,
       block_idx
     },
     stim_id: `outcome_${parsed.outcome_kind}`
   });
   outcomeFeedback
-    .show({ duration: outcomeFeedbackDuration })
+    .show({
+      duration: outcomeFeedbackDuration,
+      onset_trigger: trigger(`${parsed.condition}_${parsed.outcome_kind}_outcome_feedback_onset`)
+    })
     .set_state({
       outcome_kind: parsed.outcome_kind,
       outcome_value: parsed.outcome_value,
@@ -145,7 +159,7 @@ export function run_trial(
     },
     stim_id: "fixation"
   });
-  iti.show({ duration: itiDuration }).to_dict();
+  iti.show({ duration: itiDuration, onset_trigger: trigger("iti_onset") }).to_dict();
 
   trial.finalize((snapshot: TrialSnapshot, _runtime, helpers) => {
     const totalScore = scoreTracker.update(parsed.outcome_value);
@@ -162,7 +176,7 @@ export function run_trial(
     helpers.setTrialState("total_score", totalScore);
     helpers.setTrialState(
       "outcome_value_signed",
-      String(snapshot.units.outcome_feedback?.outcome_value ?? signedValue(parsed.outcome_value))
+      String(snapshot.units.outcome_feedback?.outcome_value ?? parsed.outcome_value)
     );
   });
 

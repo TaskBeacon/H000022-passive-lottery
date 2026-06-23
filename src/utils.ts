@@ -1,14 +1,4 @@
-import type { ReducedTrialRow } from "psyflow-web";
-
-function makeSeededRandom(seed: number): () => number {
-  let value = seed >>> 0;
-  return () => {
-    value = (value + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(value ^ (value >>> 15), 1 | value);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { PythonRandom, type ReducedTrialRow } from "psyflow-web";
 
 function toKind(value: number): "win" | "neutral" | "loss" {
   if (value > 0) {
@@ -18,10 +8,6 @@ function toKind(value: number): "win" | "neutral" | "loss" {
     return "loss";
   }
   return "neutral";
-}
-
-function toSigned(value: number): string {
-  return value >= 0 ? `+${value}` : String(value);
 }
 
 export class ScoreTracker {
@@ -93,13 +79,6 @@ function buildProfiles(config: ConditionGenerationConfig | undefined): Record<st
   return profiles;
 }
 
-function shuffleInPlace<T>(values: T[], rng: () => number): void {
-  for (let index = values.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(rng() * (index + 1));
-    [values[index], values[swapIndex]] = [values[swapIndex], values[index]];
-  }
-}
-
 export function generate_passive_lottery_conditions(
   n_trials: number,
   condition_labels: string[],
@@ -117,19 +96,19 @@ export function generate_passive_lottery_conditions(
     .filter((label) => profiles[label] != null);
   const labels = validLabels.length > 0 ? validLabels : Object.keys(profiles);
   const seedOffset = Number(config?.seed ?? 2026) + Math.trunc(block_idx) * 1009;
-  const rng = makeSeededRandom(Math.trunc(seed) + seedOffset);
+  const rng = new PythonRandom(Math.trunc(seed) + seedOffset);
 
   const schedule: string[] = [];
   for (let index = 0; index < nTrials; index += 1) {
     schedule.push(labels[index % labels.length]);
   }
-  shuffleInPlace(schedule, rng);
+  rng.shuffle(schedule);
 
   const planned: PassiveLotteryConditionSpec[] = [];
   schedule.forEach((condition, idx) => {
     const trialIndex = idx + 1;
     const profile = profiles[condition];
-    const drawA = rng() < profile.prob_a;
+    const drawA = rng.random() < profile.prob_a;
     const outcomeValue = drawA ? profile.outcome_a : profile.outcome_b;
     const conditionId = `${condition}_p${Math.round(profile.prob_a * 100)}_t${String(trialIndex).padStart(3, "0")}`;
     planned.push({
@@ -169,9 +148,8 @@ export function parse_passive_lottery_condition(condition: string): PassiveLotte
 }
 
 export function summarizeBlock(rows: ReducedTrialRow[], blockId: string): {
-  win_rate: string;
+  win_rate: number;
   block_score: number;
-  block_score_signed: string;
   total_score: number;
 } {
   const blockRows = rows.filter((row) => String(row.block_id ?? "") === blockId);
@@ -180,9 +158,8 @@ export function summarizeBlock(rows: ReducedTrialRow[], blockId: string): {
   const blockScore = blockRows.reduce((sum, row) => sum + Number(row.outcome_value ?? 0), 0);
   const totalScore = rows.length > 0 ? Number(rows[rows.length - 1].total_score ?? 0) : 0;
   return {
-    win_rate: `${((wins / n) * 100).toFixed(1)}%`,
+    win_rate: wins / n,
     block_score: blockScore,
-    block_score_signed: toSigned(blockScore),
     total_score: totalScore
   };
 }
