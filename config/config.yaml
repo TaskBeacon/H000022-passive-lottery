@@ -43,9 +43,9 @@ window:
 task:
   task_name: passive_lottery_preview
   save_path: ./outputs/human
-  total_blocks: 2
-  total_trials: 36
-  trial_per_block: 18
+  total_blocks: 3
+  total_trials: 72
+  trial_per_block: 24
   conditions: [gain, loss, mixed]
   key_list: ["space"]
   seed_mode: same_across_sub
