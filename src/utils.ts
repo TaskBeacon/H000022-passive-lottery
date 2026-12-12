@@ -21,10 +21,6 @@ export class ScoreTracker {
     this.total_score += Number(outcome_value);
     return this.total_score;
   }
-
-  current(): number {
-    return this.total_score;
-  }
 }
 
 export interface LotteryProfileSpec {
@@ -50,31 +46,28 @@ export interface PassiveLotteryConditionSpec {
   outcome_kind: "win" | "neutral" | "loss";
   condition_id: string;
   trial_index: number;
-}
-
-function normalizeProfile(key: string, input: Partial<LotteryProfileSpec> | undefined): LotteryProfileSpec {
-  const prob = Number(input?.prob_a ?? 0.5);
-  const probA = Math.max(0, Math.min(1, Number.isFinite(prob) ? prob : 0.5));
-  return {
-    label: String(input?.label ?? key),
-    prob_a: probA,
-    outcome_a: Number(input?.outcome_a ?? 0),
-    outcome_b: Number(input?.outcome_b ?? 0)
-  };
+  schedule_seed: number;
 }
 
 function buildProfiles(config: ConditionGenerationConfig | undefined): Record<string, LotteryProfileSpec> {
   const raw = config?.lottery_profiles;
   if (!raw || Object.keys(raw).length === 0) {
-    return {
-      gain: { label: "增益彩票", prob_a: 0.75, outcome_a: 10, outcome_b: 0 },
-      loss: { label: "损失彩票", prob_a: 0.75, outcome_a: -10, outcome_b: 0 },
-      mixed: { label: "混合彩票", prob_a: 0.5, outcome_a: 10, outcome_b: -10 }
-    };
+    throw new Error("Missing lottery profiles");
   }
   const profiles: Record<string, LotteryProfileSpec> = {};
-  for (const [key, value] of Object.entries(raw)) {
-    profiles[key] = normalizeProfile(key, value);
+  for (const [key, profile] of Object.entries(raw)) {
+    const { label, prob_a, outcome_a, outcome_b } = profile;
+    if (typeof prob_a !== "number" || prob_a < 0 || prob_a > 1 || Math.round(prob_a * 100) / 100 !== prob_a) {
+      throw new Error(`${key}.prob_a must be expressible as a whole percent from 0 to 100`);
+    }
+    if (typeof label !== "string" || !label.trim()) {
+      throw new Error(`Missing participant label for ${key}`);
+    }
+    if (typeof outcome_a !== "number" || typeof outcome_b !== "number" ||
+        !Number.isSafeInteger(outcome_a) || !Number.isSafeInteger(outcome_b)) {
+      throw new Error(`Both outcomes for ${key} must be integer scores`);
+    }
+    profiles[key] = { label, prob_a, outcome_a, outcome_b };
   }
   return profiles;
 }
@@ -91,12 +84,14 @@ export function generate_passive_lottery_conditions(
     return [];
   }
   const profiles = buildProfiles(config);
-  const validLabels = (Array.isArray(condition_labels) ? condition_labels : [])
-    .map(String)
-    .filter((label) => profiles[label] != null);
-  const labels = validLabels.length > 0 ? validLabels : Object.keys(profiles);
-  const seedOffset = Number(config?.seed ?? 2026) + Math.trunc(block_idx) * 1009;
-  const rng = new PythonRandom(Math.trunc(seed) + seedOffset);
+  const labels = condition_labels;
+  if (!labels.length || new Set(labels).size !== labels.length ||
+      labels.some((key) => !Object.prototype.hasOwnProperty.call(profiles, key))) {
+    throw new Error("task.conditions must name unique configured lottery profiles");
+  }
+  const scheduleSeed = seed + Number(config?.seed) + block_idx * 1009;
+  if (!Number.isSafeInteger(scheduleSeed)) throw new Error("Missing or invalid lottery seed");
+  const rng = new PythonRandom(scheduleSeed);
 
   const schedule: string[] = [];
   for (let index = 0; index < nTrials; index += 1) {
@@ -120,6 +115,7 @@ export function generate_passive_lottery_conditions(
       outcome_value: outcomeValue,
       outcome_kind: toKind(outcomeValue),
       condition_id: conditionId,
+      schedule_seed: scheduleSeed,
       trial_index: trialIndex
     });
   });
@@ -127,24 +123,7 @@ export function generate_passive_lottery_conditions(
 }
 
 export function parse_passive_lottery_condition(condition: string): PassiveLotteryConditionSpec {
-  const parsed = JSON.parse(String(condition)) as Partial<PassiveLotteryConditionSpec>;
-  const outcomeValue = Number(parsed.outcome_value ?? 0);
-  const outcomeKind = String(parsed.outcome_kind ?? toKind(outcomeValue));
-  const normalizedOutcomeKind =
-    outcomeKind === "win" || outcomeKind === "loss" || outcomeKind === "neutral"
-      ? outcomeKind
-      : toKind(outcomeValue);
-  return {
-    condition: String(parsed.condition ?? "gain"),
-    condition_label: String(parsed.condition_label ?? parsed.condition ?? "gain"),
-    prob_a: Math.max(0, Math.min(1, Number(parsed.prob_a ?? 0.5))),
-    outcome_a: Number(parsed.outcome_a ?? 0),
-    outcome_b: Number(parsed.outcome_b ?? 0),
-    outcome_value: outcomeValue,
-    outcome_kind: normalizedOutcomeKind,
-    condition_id: String(parsed.condition_id ?? "condition_unknown"),
-    trial_index: Math.max(1, Number(parsed.trial_index ?? 1))
-  };
+  return JSON.parse(condition) as PassiveLotteryConditionSpec;
 }
 
 export function summarizeBlock(rows: ReducedTrialRow[], blockId: string): {

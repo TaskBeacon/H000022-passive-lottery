@@ -35,8 +35,7 @@ window:
   units: pix
   screen: 0
   bg_color: gray
-  fullscreen: true
-  fullscreen_lock_escape: true
+  fullscreen: false
   monitor_width_cm: 35.5
   monitor_distance_cm: 60
 
@@ -103,8 +102,8 @@ stimuli:
     type: text
     text: |
       抽奖规则
-      {prob_a}% 概率：{outcome_a:+d} 分
-      {rest_prob}% 概率：{outcome_b:+d} 分
+      {prob_a}% 概率：{outcome_a} 分
+      {rest_prob}% 概率：{outcome_b} 分
     color: white
     height: 34
     wrapWidth: 980
@@ -123,7 +122,7 @@ stimuli:
   outcome_neutral:
     type: text
     text: |
-      本轮结果：{outcome_value:+d} 分
+      本轮结果：{outcome_value} 分
       当前累计：{total_score} 分
     color: white
     height: 40
@@ -145,7 +144,7 @@ stimuli:
     text: |
       第 {block_num}/{total_blocks} 区块结束
       本区块中奖率：{win_rate:.1%}
-      本区块得分：{block_score:+d}
+      本区块得分：{block_score}
       当前累计得分：{total_score}
 
       按空格键继续。

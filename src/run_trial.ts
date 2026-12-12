@@ -2,15 +2,14 @@ import {
   set_trial_context,
   type StimBank,
   type TaskSettings,
-  type TrialBuilder,
-  type TrialSnapshot
+  type TrialBuilder
 } from "psyflow-web";
 
-import { parse_passive_lottery_condition, type ScoreTracker } from "./utils";
+import type { PassiveLotteryConditionSpec, ScoreTracker } from "./utils";
 
 export function run_trial(
   trial: TrialBuilder,
-  condition: string,
+  parsed: PassiveLotteryConditionSpec,
   context: {
     settings: TaskSettings;
     stimBank: StimBank;
@@ -20,7 +19,7 @@ export function run_trial(
   }
 ): TrialBuilder {
   const { settings, stimBank, scoreTracker, block_id, block_idx } = context;
-  const parsed = parse_passive_lottery_condition(condition);
+  const signed = (value: number) => value > 0 ? `+${value}` : String(value);
   const triggerMap = (settings.triggers ?? {}) as Record<string, unknown>;
   const trigger = (name: string): number | null => {
     const value = triggerMap[name];
@@ -84,8 +83,8 @@ export function run_trial(
     stimBank.get_and_format("lottery_offer", {
       prob_a: Math.round(parsed.prob_a * 100),
       rest_prob: Math.round((1 - parsed.prob_a) * 100),
-      outcome_a: parsed.outcome_a,
-      outcome_b: parsed.outcome_b
+      outcome_a: signed(parsed.outcome_a),
+      outcome_b: signed(parsed.outcome_b)
     })
   );
   set_trial_context(lotteryReveal, {
@@ -109,10 +108,12 @@ export function run_trial(
     .show({ duration: lotteryRevealDuration, onset_trigger: trigger(`${parsed.condition}_lottery_reveal_onset`) })
     .to_dict();
 
+  // Every trial is passive and preplanned. Bind the same prefix sum to text, context and export.
+  const totalScore = scoreTracker.update(parsed.outcome_value);
   const outcomeFeedback = trial.unit("outcome_feedback").addStim(
     stimBank.get_and_format(`outcome_${parsed.outcome_kind}`, {
       outcome_value: parsed.outcome_value,
-      total_score: scoreTracker.current() + parsed.outcome_value
+      total_score: totalScore
     })
   );
   set_trial_context(outcomeFeedback, {
@@ -127,7 +128,7 @@ export function run_trial(
       condition: parsed.condition,
       outcome_value: parsed.outcome_value,
       outcome_kind: parsed.outcome_kind,
-      total_score: scoreTracker.current() + parsed.outcome_value,
+      total_score: totalScore,
       block_idx
     },
     stim_id: `outcome_${parsed.outcome_kind}`
@@ -141,7 +142,7 @@ export function run_trial(
       outcome_kind: parsed.outcome_kind,
       outcome_value: parsed.outcome_value,
       feedback_delta: parsed.outcome_value,
-      total_score: scoreTracker.current() + parsed.outcome_value
+      total_score: totalScore
     })
     .to_dict();
 
@@ -161,24 +162,18 @@ export function run_trial(
   });
   iti.show({ duration: itiDuration, onset_trigger: trigger("iti_onset") }).to_dict();
 
-  trial.finalize((snapshot: TrialSnapshot, _runtime, helpers) => {
-    const totalScore = scoreTracker.update(parsed.outcome_value);
-    helpers.setTrialState("planned_trial_index", parsed.trial_index);
-    helpers.setTrialState("condition", parsed.condition);
-    helpers.setTrialState("condition_id", parsed.condition_id);
-    helpers.setTrialState("condition_label", parsed.condition_label);
-    helpers.setTrialState("prob_a", parsed.prob_a);
-    helpers.setTrialState("outcome_a", parsed.outcome_a);
-    helpers.setTrialState("outcome_b", parsed.outcome_b);
-    helpers.setTrialState("outcome_kind", parsed.outcome_kind);
-    helpers.setTrialState("outcome_value", parsed.outcome_value);
-    helpers.setTrialState("feedback_delta", parsed.outcome_value);
-    helpers.setTrialState("total_score", totalScore);
-    helpers.setTrialState(
-      "outcome_value_signed",
-      String(snapshot.units.outcome_feedback?.outcome_value ?? parsed.outcome_value)
-    );
-  });
+  const { trial_index, ...plan } = parsed;
+  const fields = {
+    ...plan,
+    planned_trial_index: trial_index,
+    block_idx,
+    subject_id: settings.subject_id,
+    run_mode: settings.preview_mode === "demo" ? "demo" : "human",
+    feedback_delta: parsed.outcome_value,
+    total_score: totalScore,
+    outcome_value_signed: signed(parsed.outcome_value)
+  };
+  for (const [key, value] of Object.entries(fields)) trial.setTrialState(key, value);
 
   return trial;
 }
